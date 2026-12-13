@@ -30,8 +30,8 @@ enum Position: string
 
     /**
      * Whether this position can be picked for new trainees. Assistant Manager
-     * is built in but switched off until TRAINING_ASSISTANT_MANAGER_ENABLED
-     * is turned on — no code change needed to offer it.
+     * is offered by default; set TRAINING_ASSISTANT_MANAGER_ENABLED=false to
+     * hide it again — no code change needed.
      */
     public function isEnabled(): bool
     {

@@ -262,8 +262,33 @@ class TraineeManagementTest extends TestCase
         $this->assertSame('2026-09-01', $trainee->hired_at->toDateString());
     }
 
-    public function test_the_create_page_offers_cm_and_cl_but_hides_am_by_default(): void
+    public function test_the_create_page_offers_cm_cl_and_am_by_default(): void
     {
+        $manager = User::factory()->manager()->create();
+
+        $this->actingAs($manager)
+            ->get(route('trainees.create'))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('positionOptions', [
+                    ['value' => 'Crew Member', 'label' => 'CM – Crew Member'],
+                    ['value' => 'Crew Leader', 'label' => 'CL – Crew Leader'],
+                    ['value' => 'Assistant Manager', 'label' => 'AM – Assistant Manager'],
+                ])
+            );
+
+        $this->actingAs($manager)
+            ->post(route('trainees.store'), $this->newTrainee([
+                'name' => 'Assistant Pat',
+                'position' => Position::AssistantManager->value,
+            ]))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('Assistant Manager', Trainee::firstWhere('name', 'Assistant Pat')->position);
+    }
+
+    public function test_assistant_manager_can_be_switched_off(): void
+    {
+        config(['training.assistant_manager_enabled' => false]);
         $manager = User::factory()->manager()->create();
 
         $this->actingAs($manager)
@@ -280,26 +305,23 @@ class TraineeManagementTest extends TestCase
             ->assertSessionHasErrors('position');
     }
 
-    public function test_assistant_manager_becomes_available_once_enabled(): void
+    public function test_assistant_manager_is_also_offered_when_editing_a_trainee(): void
     {
-        config(['training.assistant_manager_enabled' => true]);
-        $manager = User::factory()->manager()->create();
+        $store = Store::factory()->create();
+        $manager = User::factory()->manager($store)->create();
+        $trainee = Trainee::factory()->forStore($store)->create(['position' => 'Crew Member']);
 
         $this->actingAs($manager)
-            ->get(route('trainees.create'))
+            ->get(route('trainees.edit', $trainee))
             ->assertInertia(fn (AssertableInertia $page) => $page
-                ->has('positionOptions', 3)
                 ->where('positionOptions.2', ['value' => 'Assistant Manager', 'label' => 'AM – Assistant Manager'])
             );
 
         $this->actingAs($manager)
-            ->post(route('trainees.store'), $this->newTrainee([
-                'name' => 'Assistant Pat',
-                'position' => Position::AssistantManager->value,
-            ]))
+            ->put(route('trainees.update', $trainee), ['name' => $trainee->name, 'position' => 'Assistant Manager'])
             ->assertSessionHasNoErrors();
 
-        $this->assertSame('Assistant Manager', Trainee::firstWhere('name', 'Assistant Pat')->position);
+        $this->assertSame('Assistant Manager', $trainee->refresh()->position);
     }
 
     public function test_editing_a_trainee_keeps_position_and_hire_date_optional(): void
@@ -349,8 +371,9 @@ class TraineeManagementTest extends TestCase
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->where('positionOptions.0.value', 'Crew Member')
                 ->where('positionOptions.1.value', 'Crew Leader')
-                ->where('positionOptions.2', ['value' => 'Cashier', 'label' => 'Cashier (current, not in the list)'])
-                ->missing('positionOptions.3')
+                ->where('positionOptions.2.value', 'Assistant Manager')
+                ->where('positionOptions.3', ['value' => 'Cashier', 'label' => 'Cashier (current, not in the list)'])
+                ->missing('positionOptions.4')
             );
 
         $this->actingAs($manager)
