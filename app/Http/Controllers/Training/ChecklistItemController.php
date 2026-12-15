@@ -11,6 +11,7 @@ use App\Models\Category;
 use App\Models\ChecklistItem;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class ChecklistItemController extends Controller
@@ -87,6 +88,21 @@ class ChecklistItemController extends Controller
     {
         $categoryId = (int) $request->validated('category_id');
         $ids = $request->ids();
+        $target = Category::with('section:id,position')->findOrFail($categoryId);
+
+        // Each position has its own content — items can't be moved into
+        // another position's stations.
+        $crossesPosition = ChecklistItem::query()
+            ->with('category.section:id,position')
+            ->whereIn('id', $ids)
+            ->get()
+            ->contains(fn (ChecklistItem $item): bool => $item->category->section->position !== $target->section->position);
+
+        if ($crossesPosition) {
+            throw ValidationException::withMessages([
+                'category_id' => __('Content can only be moved within the same position.'),
+            ]);
+        }
 
         DB::transaction(function () use ($ids, $categoryId): void {
             $order = (int) ChecklistItem::where('category_id', $categoryId)

@@ -163,7 +163,7 @@ class TraineeDevelopmentController extends Controller
                     : round((float) $entry->skillScores->avg('stars') * 4) / 4,
             ])->values(),
             'developmentPlan' => $progress->developmentPlan($trainee),
-            'developmentPicker' => $canManagePlan ? $progress->pickerTree() : [],
+            'developmentPicker' => $canManagePlan ? $progress->pickerTree($trainee->contentPosition()) : [],
             'canManagePlan' => $canManagePlan,
             'canComplete' => $canManagePlan,
             'canRemove' => $canManagePlan,
@@ -330,7 +330,7 @@ class TraineeDevelopmentController extends Controller
 
         $validIds = ChecklistItem::query()
             ->whereDoesntHave('children')
-            ->whereHas('category.section', fn ($query) => $query->published())
+            ->whereHas('category.section', fn ($query) => $query->published()->forPosition($trainee->contentPosition()))
             ->whereIn('id', $requested)
             ->pluck('id');
 

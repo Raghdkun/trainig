@@ -23,10 +23,22 @@ class TraineeFactory extends Factory
         return [
             'store_id' => Store::factory(),
             'name' => fake()->name(),
-            'position' => fake()->randomElement([Position::CrewMember, Position::CrewLeader])->value,
+            // Training content follows the position, so a default that varied
+            // would hand each trainee a different curriculum run to run.
+            'position' => Position::CrewMember->value,
             'hired_at' => fake()->dateTimeBetween('-1 year', 'now'),
             'created_by' => null,
         ];
+    }
+
+    /**
+     * Follow a specific position's training content.
+     */
+    public function forPosition(Position $position): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'position' => $position->value,
+        ]);
     }
 
     /**

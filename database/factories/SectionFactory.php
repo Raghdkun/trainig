@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\Position;
 use App\Enums\SectionStatus;
 use App\Models\Section;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -26,6 +27,14 @@ class SectionFactory extends Factory
             'screen_to_shoulder' => fake()->randomElement(['20 Mins', '30 Mins', '60 Mins']),
             'hands_on_shifts' => fake()->randomElement(['1 hour', '2 hours', '5 hours']),
         ];
+    }
+
+    /**
+     * Part of a specific position's training content (Crew Member by default).
+     */
+    public function forPosition(Position $position): static
+    {
+        return $this->state(['position' => $position->value]);
     }
 
     public function draft(): static

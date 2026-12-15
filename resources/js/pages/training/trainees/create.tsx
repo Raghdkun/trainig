@@ -122,6 +122,11 @@ export default function TraineeCreate() {
                                             ))}
                                         </SelectContent>
                                     </Select>
+                                    <p className="text-xs text-muted-foreground">
+                                        Decides which training content they
+                                        follow. It can't be changed after you
+                                        add them.
+                                    </p>
                                     <InputError
                                         message={form.errors.position}
                                     />

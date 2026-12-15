@@ -197,7 +197,7 @@ class OptionalStationTest extends TestCase
         $admin = User::factory()->superAdmin()->create();
 
         $this->actingAs($admin)
-            ->post(route('training.sections.store'), ['title' => 'Games'])
+            ->post(route('training.sections.store'), ['title' => 'Games', 'position' => 'Crew Member'])
             ->assertSessionHasNoErrors();
 
         $games = Section::where('title', 'Games')->firstOrFail();

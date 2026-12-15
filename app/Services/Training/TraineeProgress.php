@@ -2,6 +2,7 @@
 
 namespace App\Services\Training;
 
+use App\Enums\Position;
 use App\Models\Category;
 use App\Models\ChecklistItem;
 use App\Models\Evaluation;
@@ -13,8 +14,8 @@ use Illuminate\Support\Facades\DB;
 
 class TraineeProgress
 {
-    /** @var Collection<int, int>|null */
-    private ?Collection $leafIds = null;
+    /** @var array<string, Collection<int, int>> */
+    private array $leafIds = [];
 
     /** @var Collection<int, int>|null */
     private ?Collection $uncountedIds = null;
@@ -26,15 +27,52 @@ class TraineeProgress
      * unfinished content never affects completion totals or reports. Optional
      * items and stations (counts_toward_progress off) are left out too.
      *
+     * Each position has its own content, so pass the position to get just
+     * that curriculum; without one, every position's items are returned.
+     *
      * @return Collection<int, int>
      */
-    public function leafItemIds(): Collection
+    public function leafItemIds(?Position $position = null): Collection
     {
-        return $this->leafIds ??= ChecklistItem::query()
+        return $this->leafIds[$position?->value ?? '*'] ??= ChecklistItem::query()
             ->whereDoesntHave('children')
             ->where('counts_toward_progress', true)
-            ->whereHas('category.section', fn ($query) => $query->published()->counted())
+            ->whereHas('category.section', fn ($query) => $query
+                ->published()
+                ->counted()
+                ->when($position !== null, fn ($inner) => $inner->forPosition($position)))
             ->pluck('id');
+    }
+
+    /**
+     * How many countable items each trainee is working through — the size of
+     * their own position's curriculum — keyed by trainee id.
+     *
+     * @param  Collection<int, int>|array<int, int>  $traineeIds
+     * @return array<int, int>
+     */
+    public function leafTotals(Collection|array $traineeIds): array
+    {
+        $ids = collect($traineeIds);
+        $positions = Trainee::query()->whereIn('id', $ids)->pluck('position', 'id');
+
+        $totals = [];
+        foreach ($ids as $id) {
+            $totals[$id] = $this->leafItemIds(Position::forContent($positions[$id] ?? null))->count();
+        }
+
+        return $totals;
+    }
+
+    /**
+     * The combined size of every given trainee's own curriculum — the
+     * denominator for a completion percentage across several trainees.
+     *
+     * @param  Collection<int, int>|array<int, int>  $traineeIds
+     */
+    public function leafTotalFor(Collection|array $traineeIds): int
+    {
+        return array_sum($this->leafTotals($traineeIds));
     }
 
     /**
@@ -61,16 +99,30 @@ class TraineeProgress
     public function rosterStats(Collection|array $traineeIds): array
     {
         $ids = collect($traineeIds);
-        $leafIds = $this->leafItemIds();
-        $total = $leafIds->count();
+        $positions = Trainee::query()->whereIn('id', $ids)->pluck('position', 'id');
 
-        $completed = Evaluation::query()
-            ->whereIn('trainee_id', $ids)
-            ->where('completed', true)
-            ->whereIn('checklist_item_id', $leafIds)
-            ->selectRaw('trainee_id, count(*) as aggregate')
-            ->groupBy('trainee_id')
-            ->pluck('aggregate', 'trainee_id');
+        // Each trainee is measured against their own position's curriculum, so
+        // completed items are counted per position group.
+        $completed = collect();
+        $totals = [];
+        $idsByPosition = $ids->groupBy(fn ($id): string => Position::forContent($positions[$id] ?? null)->value);
+
+        foreach ($idsByPosition as $positionValue => $groupIds) {
+            $leafIds = $this->leafItemIds(Position::from($positionValue));
+
+            foreach ($groupIds as $id) {
+                $totals[$id] = $leafIds->count();
+            }
+
+            Evaluation::query()
+                ->whereIn('trainee_id', $groupIds)
+                ->where('completed', true)
+                ->whereIn('checklist_item_id', $leafIds)
+                ->selectRaw('trainee_id, count(*) as aggregate')
+                ->groupBy('trainee_id')
+                ->pluck('aggregate', 'trainee_id')
+                ->each(fn ($count, $traineeId) => $completed->put($traineeId, $count));
+        }
 
         $averages = Evaluation::query()
             ->whereIn('trainee_id', $ids)
@@ -84,7 +136,7 @@ class TraineeProgress
         foreach ($ids as $id) {
             $stats[$id] = [
                 'completed' => (int) ($completed[$id] ?? 0),
-                'total' => $total,
+                'total' => $totals[$id] ?? 0,
                 'average_rating' => isset($averages[$id])
                     ? round((float) $averages[$id], 1)
                     : null,
@@ -103,7 +155,9 @@ class TraineeProgress
      */
     public function detail(Trainee $trainee, bool $canShareQuizLinks = false): array
     {
-        $sections = Section::ordered()->published()->with([
+        // Only the trainee's own position's stations — each position has its
+        // own Content Builder.
+        $sections = Section::ordered()->published()->forPosition($trainee->contentPosition())->with([
             'categories' => fn ($query) => $query->orderBy('order'),
             'categories.items.media',
             // Recursive so arbitrarily deep sub-items don't cost a query each.
@@ -252,12 +306,14 @@ class TraineeProgress
     /**
      * Minimal Section → Category → leaf-item tree (published stations only,
      * no evaluation data) for the Development Plan picker's checkbox list.
+     * Limited to one position's content, so a plan only ever draws on the
+     * curriculum the employee actually follows.
      *
      * @return array<int, array{id: int, title: string, categories: array<int, array{id: int, title: string, items: array<int, array{id: int, title: string}>}>}>
      */
-    public function pickerTree(): array
+    public function pickerTree(Position $position): array
     {
-        $sections = Section::ordered()->published()->with([
+        $sections = Section::ordered()->published()->forPosition($position)->with([
             'categories' => fn ($query) => $query->orderBy('order'),
             'categories.checklistItems' => fn ($query) => $query
                 ->whereDoesntHave('children')

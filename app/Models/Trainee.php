@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ArchiveRequestStatus;
 use App\Enums\DevelopmentStatus;
+use App\Enums\Position;
 use Database\Factories\TraineeFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -266,6 +267,26 @@ class Trainee extends Model
     public function isArchived(): bool
     {
         return $this->archived_at !== null;
+    }
+
+    /**
+     * Whose training content this trainee follows — their position's own
+     * Content Builder. A trainee with an older free-text position (or none)
+     * follows Crew Member content.
+     */
+    public function contentPosition(): Position
+    {
+        return Position::forContent($this->position);
+    }
+
+    /**
+     * Whether the trainee has a real position from the fixed list. Until they
+     * do (an older free-text position, or none), a store manager may still
+     * choose one; after that it only changes through a super admin.
+     */
+    public function hasAssignedPosition(): bool
+    {
+        return $this->position !== null && Position::tryFrom($this->position) !== null;
     }
 
     /**

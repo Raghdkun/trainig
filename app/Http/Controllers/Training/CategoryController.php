@@ -11,6 +11,7 @@ use App\Models\Category;
 use App\Models\Section;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class CategoryController extends Controller
@@ -59,6 +60,21 @@ class CategoryController extends Controller
     public function move(MoveCategoriesRequest $request): RedirectResponse
     {
         $sectionId = (int) $request->validated('section_id');
+        $target = Section::findOrFail($sectionId);
+
+        // Each position has its own content — categories can't be moved into
+        // another position's stations.
+        $crossesPosition = Category::query()
+            ->with('section:id,position')
+            ->whereIn('id', $request->ids())
+            ->get()
+            ->contains(fn (Category $category): bool => $category->section->position !== $target->position);
+
+        if ($crossesPosition) {
+            throw ValidationException::withMessages([
+                'section_id' => __('Content can only be moved within the same position.'),
+            ]);
+        }
 
         DB::transaction(function () use ($request, $sectionId): void {
             $order = (int) Category::where('section_id', $sectionId)->max('order');

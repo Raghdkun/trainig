@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import Heading from '@/components/heading';
 import { ConfirmDeleteDialog } from '@/components/training/confirm-delete-dialog';
+import { CopyContentDialog } from '@/components/training/copy-content-dialog';
 import { OptionalBadge } from '@/components/training/optional-badge';
 import { SectionFormDialog } from '@/components/training/section-form-dialog';
 import { SectionStatusBadge } from '@/components/training/section-status-badge';
@@ -20,13 +21,28 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useSortable } from '@/hooks/use-sortable';
 import { destroy, edit, index, reorder } from '@/routes/training/sections';
 import type { BreadcrumbItem } from '@/types';
-import type { Section, SectionStatusCounts } from '@/types/training';
+import type {
+    ContentPosition,
+    CopySource,
+    Section,
+    SectionStatusCounts,
+} from '@/types/training';
 
 type StatusFilter = 'all' | 'draft' | 'published';
 
 export default function BuilderIndex() {
-    const { sections, filters, statusCounts } = usePage<{
+    const {
+        sections,
+        position,
+        positionOptions,
+        copySource,
+        filters,
+        statusCounts,
+    } = usePage<{
         sections: Section[];
+        position: ContentPosition;
+        positionOptions: ContentPosition[];
+        copySource: CopySource | null;
         filters: { status: string | null };
         statusCounts: SectionStatusCounts;
     }>().props;
@@ -38,11 +54,25 @@ export default function BuilderIndex() {
             return;
         }
 
-        router.get(index().url, value === 'all' ? {} : { status: value }, {
-            preserveState: true,
-            preserveScroll: true,
-            replace: true,
-        });
+        router.get(
+            index().url,
+            value === 'all'
+                ? { position: position.value }
+                : { position: position.value, status: value },
+            {
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+            },
+        );
+    }
+
+    function switchPosition(value: string) {
+        if (!value || value === position.value) {
+            return;
+        }
+
+        router.get(index().url, { position: value });
     }
 
     const { list, itemProps } = useSortable(sections, (payload) =>
@@ -55,15 +85,16 @@ export default function BuilderIndex() {
 
     return (
         <>
-            <Head title="Content builder" />
+            <Head title={position.label} />
 
             <div className="flex h-full flex-1 flex-col gap-6 p-4 md:p-6">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                     <Heading
-                        title="Content builder"
-                        description="Build the standardized training program. Drag to reorder."
+                        title={position.label}
+                        description={`The training program every ${position.value} follows — separate from the other positions. Drag to reorder.`}
                     />
                     <SectionFormDialog
+                        position={position}
                         trigger={
                             <Button>
                                 <Plus className="size-4" /> New station
@@ -71,6 +102,24 @@ export default function BuilderIndex() {
                         }
                     />
                 </div>
+
+                <ToggleGroup
+                    type="single"
+                    variant="outline"
+                    value={position.value}
+                    onValueChange={switchPosition}
+                    aria-label="Position"
+                    className="w-full justify-start overflow-x-auto sm:w-auto"
+                >
+                    {positionOptions.map((option) => (
+                        <ToggleGroupItem
+                            key={option.value}
+                            value={option.value}
+                        >
+                            {option.value}
+                        </ToggleGroupItem>
+                    ))}
+                </ToggleGroup>
 
                 <ToggleGroup
                     type="single"
@@ -95,9 +144,15 @@ export default function BuilderIndex() {
                         <ClipboardList className="size-10 text-muted-foreground" />
                         <p className="text-sm text-muted-foreground">
                             {status === 'all'
-                                ? 'No stations yet. Create your first training station to get started.'
+                                ? `No stations in ${position.label} yet. Create the first training station for ${position.value} trainees.`
                                 : `No ${status} stations.`}
                         </p>
+                        {copySource && (
+                            <CopyContentDialog
+                                source={copySource}
+                                target={position}
+                            />
+                        )}
                     </Card>
                 ) : (
                     <div className="grid gap-3">
@@ -186,8 +241,11 @@ export default function BuilderIndex() {
     );
 }
 
-const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Content builder', href: index() },
-];
-
-BuilderIndex.layout = { breadcrumbs };
+BuilderIndex.layout = (page: { position: ContentPosition }) => ({
+    breadcrumbs: [
+        {
+            title: page.position.label,
+            href: index({ query: { position: page.position.value } }),
+        },
+    ] satisfies BreadcrumbItem[],
+});

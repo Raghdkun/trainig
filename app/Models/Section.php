@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\Position;
 use App\Enums\SectionStatus;
 use Database\Factories\SectionFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -15,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 /**
  * @property int $id
  * @property string $title
+ * @property Position $position
  * @property string|null $description
  * @property string|null $icon
  * @property int $order
@@ -33,7 +35,7 @@ class Section extends Model
 
     /** @var list<string> */
     protected $fillable = [
-        'title', 'description', 'icon', 'order', 'status', 'counts_toward_progress',
+        'title', 'position', 'description', 'icon', 'order', 'status', 'counts_toward_progress',
         'pie_content_review', 'screen_to_shoulder', 'hands_on_shifts',
     ];
 
@@ -43,6 +45,7 @@ class Section extends Model
     protected function casts(): array
     {
         return [
+            'position' => Position::class,
             'status' => SectionStatus::class,
             'counts_toward_progress' => 'boolean',
         ];
@@ -94,6 +97,17 @@ class Section extends Model
     public function scopeOrdered(Builder $query): Builder
     {
         return $query->orderBy('order');
+    }
+
+    /**
+     * Limit the query to one position's training content.
+     *
+     * @param  Builder<Section>  $query
+     * @return Builder<Section>
+     */
+    public function scopeForPosition(Builder $query, Position $position): Builder
+    {
+        return $query->where('sections.position', $position->value);
     }
 
     /**

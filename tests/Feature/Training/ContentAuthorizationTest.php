@@ -60,6 +60,7 @@ class ContentAuthorizationTest extends TestCase
 
         $this->actingAs($admin)->post(route('training.sections.store'), [
             'title' => 'Dough & Sauce',
+            'position' => 'Crew Member',
         ])->assertSessionHasNoErrors();
 
         $section = Section::firstWhere('title', 'Dough & Sauce');
@@ -71,7 +72,7 @@ class ContentAuthorizationTest extends TestCase
         $this->assertSame('Dough Station', $section->refresh()->title);
 
         $this->actingAs($admin)->delete(route('training.sections.destroy', $section))
-            ->assertRedirect(route('training.sections.index'));
+            ->assertRedirect(route('training.sections.index', ['position' => 'Crew Member']));
         $this->assertDatabaseMissing('sections', ['id' => $section->id]);
     }
 

@@ -1,5 +1,5 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { Save, Store as StoreIcon } from 'lucide-react';
+import { Lock, Save, Store as StoreIcon } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { DatePicker } from '@/components/date-picker';
 import Heading from '@/components/heading';
@@ -34,12 +34,14 @@ type EditableTrainee = {
  * can be left as it is, and only what changes is saved.
  */
 export default function TraineeEdit() {
-    const { trainee, stores, canChooseStore, positionOptions } = usePage<{
-        trainee: EditableTrainee;
-        stores: StoreOption[];
-        canChooseStore: boolean;
-        positionOptions: PositionOption[];
-    }>().props;
+    const { trainee, stores, canChooseStore, positionOptions, positionLocked } =
+        usePage<{
+            trainee: EditableTrainee;
+            stores: StoreOption[];
+            canChooseStore: boolean;
+            positionOptions: PositionOption[];
+            positionLocked: boolean;
+        }>().props;
 
     const form = useForm({
         name: trainee.name,
@@ -60,9 +62,12 @@ export default function TraineeEdit() {
             return;
         }
 
-        form.transform((data) => ({
+        form.transform(({ position, ...data }) => ({
             ...data,
-            position: data.position === '' ? null : data.position,
+            // A locked position is never sent — it can't be changed here.
+            ...(positionLocked
+                ? {}
+                : { position: position === '' ? null : position }),
             hired_at: data.hired_at === '' ? null : data.hired_at,
         }));
         form.put(update(trainee.id).url);
@@ -100,33 +105,60 @@ export default function TraineeEdit() {
                             <div className="grid gap-5 sm:grid-cols-2">
                                 <div className="grid content-start gap-2">
                                     <Label htmlFor="position">Position</Label>
-                                    <Select
-                                        name="position"
-                                        value={form.data.position}
-                                        onValueChange={(value) =>
-                                            form.setData('position', value)
-                                        }
-                                    >
-                                        <SelectTrigger
-                                            id="position"
-                                            className="w-full"
-                                            aria-invalid={Boolean(
-                                                form.errors.position,
-                                            )}
+                                    {positionLocked ? (
+                                        <>
+                                            <div
+                                                id="position"
+                                                className="flex h-9 items-center gap-2 rounded-md border bg-muted/50 px-3 text-sm"
+                                            >
+                                                <Lock className="size-3.5 shrink-0 text-muted-foreground" />
+                                                <span className="truncate">
+                                                    {positionOptions.find(
+                                                        (option) =>
+                                                            option.value ===
+                                                            trainee.position,
+                                                    )?.label ??
+                                                        trainee.position}
+                                                </span>
+                                            </div>
+                                            <p className="text-xs text-muted-foreground">
+                                                Chosen when the trainee was
+                                                added. It decides which training
+                                                content they follow, so it can't
+                                                be changed.
+                                            </p>
+                                        </>
+                                    ) : (
+                                        <Select
+                                            name="position"
+                                            value={form.data.position}
+                                            onValueChange={(value) =>
+                                                form.setData('position', value)
+                                            }
                                         >
-                                            <SelectValue placeholder="Select a position" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {positionOptions.map((option) => (
-                                                <SelectItem
-                                                    key={option.value}
-                                                    value={option.value}
-                                                >
-                                                    {option.label}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
+                                            <SelectTrigger
+                                                id="position"
+                                                className="w-full"
+                                                aria-invalid={Boolean(
+                                                    form.errors.position,
+                                                )}
+                                            >
+                                                <SelectValue placeholder="Select a position" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {positionOptions.map(
+                                                    (option) => (
+                                                        <SelectItem
+                                                            key={option.value}
+                                                            value={option.value}
+                                                        >
+                                                            {option.label}
+                                                        </SelectItem>
+                                                    ),
+                                                )}
+                                            </SelectContent>
+                                        </Select>
+                                    )}
                                     <InputError
                                         message={form.errors.position}
                                     />

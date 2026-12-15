@@ -309,7 +309,9 @@ class TraineeManagementTest extends TestCase
     {
         $store = Store::factory()->create();
         $manager = User::factory()->manager($store)->create();
-        $trainee = Trainee::factory()->forStore($store)->create(['position' => 'Crew Member']);
+        // An older free-text position: the one case where a manager may still
+        // choose a position (once) — see PositionContentTest for the lock.
+        $trainee = Trainee::factory()->forStore($store)->create(['position' => 'Cashier']);
 
         $this->actingAs($manager)
             ->get(route('trainees.edit', $trainee))
@@ -328,7 +330,8 @@ class TraineeManagementTest extends TestCase
     {
         $store = Store::factory()->create();
         $manager = User::factory()->manager($store)->create();
-        $trainee = Trainee::factory()->forStore($store)->create();
+        // Older position, so it's still the manager's to set (or clear).
+        $trainee = Trainee::factory()->forStore($store)->create(['position' => 'Cashier']);
 
         $this->actingAs($manager)
             ->put(route('trainees.update', $trainee), [
@@ -347,7 +350,7 @@ class TraineeManagementTest extends TestCase
     {
         $store = Store::factory()->create();
         $manager = User::factory()->manager($store)->create();
-        $trainee = Trainee::factory()->forStore($store)->create(['position' => 'Crew Member']);
+        $trainee = Trainee::factory()->forStore($store)->create(['position' => 'Cashier']);
 
         $this->actingAs($manager)
             ->put(route('trainees.update', $trainee), ['name' => $trainee->name, 'position' => 'Cook'])

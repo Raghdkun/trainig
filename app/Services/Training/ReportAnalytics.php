@@ -3,6 +3,7 @@
 namespace App\Services\Training;
 
 use App\Enums\Importance;
+use App\Enums\Position;
 use App\Enums\Role;
 use App\Models\ChecklistItem;
 use App\Models\DevelopmentEvaluationRating;
@@ -34,6 +35,9 @@ class ReportAnalytics
 
     /** Trend window options (weeks); the first is the default. */
     public const WEEK_OPTIONS = [12, 4, 26];
+
+    /** Whether published stations exist for more than one position (lazy). */
+    private ?bool $multiPositionContent = null;
 
     public function __construct(private readonly TraineeProgress $progress) {}
 
@@ -94,10 +98,10 @@ class ReportAnalytics
             $counts[$row['status']]++;
         }
 
-        $leafTotal = $this->progress->leafItemIds()->count();
         $trainees = count($scope->traineeIds);
         $completedSum = array_sum(array_column($rows, 'completed_count'));
-        $denominator = $trainees * $leafTotal;
+        // Each trainee works through their own position's curriculum.
+        $denominator = $this->progress->leafTotalFor($scope->traineeIds);
 
         return [
             'trainees' => $trainees,
@@ -197,7 +201,7 @@ class ReportAnalytics
             ->whereIn('id', $scope->traineeIds)
             ->get(['id', 'store_id']);
 
-        $leafTotal = $this->progress->leafItemIds()->count();
+        $leafTotals = $this->progress->leafTotals($scope->traineeIds);
         $stats = $this->progress->rosterStats($scope->traineeIds);
         $storeNames = Store::query()
             ->whereIn('id', $trainees->pluck('store_id')->unique())
@@ -214,10 +218,10 @@ class ReportAnalytics
 
         $rows = $trainees
             ->groupBy('store_id')
-            ->map(function ($group, $storeId) use ($leafTotal, $stats, $avgByStore, $storeNames): array {
+            ->map(function ($group, $storeId) use ($leafTotals, $stats, $avgByStore, $storeNames): array {
                 $count = $group->count();
                 $completed = $group->sum(fn (Trainee $t): int => $stats[$t->id]['completed'] ?? 0);
-                $denominator = $count * $leafTotal;
+                $denominator = $group->sum(fn (Trainee $t): int => $leafTotals[$t->id] ?? 0);
 
                 return [
                     'id' => (int) $storeId,
@@ -330,7 +334,9 @@ class ReportAnalytics
      */
     public function stationInsights(ReportScope $scope): array
     {
-        $traineeCount = count($scope->traineeIds);
+        // A station is only worked through by trainees of its own position, so
+        // its completion is measured against just those trainees.
+        $traineesByPosition = $this->traineeCountsByPosition($scope);
         $leafIds = $this->progress->leafItemIds();
 
         // Derived from the already-published-filtered $leafIds (rather than a
@@ -354,6 +360,8 @@ class ReportAnalytics
 
         foreach ($sections as $section) {
             $sectionLeaves = 0;
+            $traineeCount = $traineesByPosition[$section->position->value] ?? 0;
+            $sectionLabel = $this->sectionLabel($section);
 
             foreach ($section->categories as $category) {
                 $leaves = (int) ($leafByCategory[$category->id] ?? 0);
@@ -363,7 +371,7 @@ class ReportAnalytics
                 $categoryRows[] = [
                     'id' => $category->id,
                     'title' => $category->title,
-                    'section_title' => $section->title,
+                    'section_title' => $sectionLabel,
                     'average_score' => isset($avgByCategory[$category->id])
                         ? round((float) $avgByCategory[$category->id], 1)
                         : null,
@@ -376,7 +384,7 @@ class ReportAnalytics
             $denominator = $sectionLeaves * $traineeCount;
             $sectionRows[] = [
                 'id' => $section->id,
-                'title' => $section->title,
+                'title' => $sectionLabel,
                 'average_score' => isset($avgBySection[$section->id])
                     ? round((float) $avgBySection[$section->id], 1)
                     : null,
@@ -400,16 +408,27 @@ class ReportAnalytics
      */
     public function importanceBreakdown(ReportScope $scope): array
     {
-        $traineeCount = count($scope->traineeIds);
+        $traineesByPosition = $this->traineeCountsByPosition($scope);
         $leafIds = $this->progress->leafItemIds();
 
         // See stationInsights()'s $leafByCategory for why this reuses $leafIds
-        // instead of an independent whereDoesntHave query.
-        $leafByImportance = ChecklistItem::query()
-            ->whereIn('id', $leafIds)
-            ->selectRaw('importance, count(*) as total')
-            ->groupBy('importance')
-            ->pluck('total', 'importance');
+        // instead of an independent whereDoesntHave query. Each position's
+        // items are weighed against only that position's trainees.
+        $possibleByImportance = [];
+        $leafRows = ChecklistItem::query()
+            ->join('categories', 'categories.id', '=', 'checklist_items.category_id')
+            ->join('sections', 'sections.id', '=', 'categories.section_id')
+            ->whereIn('checklist_items.id', $leafIds)
+            ->selectRaw('checklist_items.importance as importance, sections.position as position, count(*) as total')
+            ->groupBy('checklist_items.importance', 'sections.position')
+            ->get();
+
+        foreach ($leafRows as $row) {
+            // The raw value: the model would hand back the Importance enum.
+            $key = (string) $row->getRawOriginal('importance');
+            $possibleByImportance[$key] = ($possibleByImportance[$key] ?? 0)
+                + (int) $row->total * ($traineesByPosition[$row->getRawOriginal('position')] ?? 0);
+        }
 
         $scored = $scope->isEmpty() ? [] : DB::table('evaluations')
             ->join('checklist_items', 'checklist_items.id', '=', 'evaluations.checklist_item_id')
@@ -426,10 +445,9 @@ class ReportAnalytics
 
         $keys = ['highly_important', 'moderately_important', 'optional', null];
 
-        return array_map(function (?string $key) use ($scored, $done, $leafByImportance, $traineeCount): array {
+        return array_map(function (?string $key) use ($scored, $done, $possibleByImportance): array {
             $stats = $scored[(string) $key] ?? null;
-            $leaves = (int) ($leafByImportance[$key] ?? 0);
-            $denominator = $leaves * $traineeCount;
+            $denominator = (int) ($possibleByImportance[(string) $key] ?? 0);
 
             return [
                 'importance' => $key,
@@ -525,6 +543,39 @@ class ReportAnalytics
     }
 
     /**
+     * How many trainees in scope follow each position's content, keyed by the
+     * position's name (older free-text positions count as Crew Member).
+     *
+     * @return array<string, int>
+     */
+    private function traineeCountsByPosition(ReportScope $scope): array
+    {
+        if ($scope->isEmpty()) {
+            return [];
+        }
+
+        return Trainee::query()
+            ->whereIn('id', $scope->traineeIds)
+            ->pluck('position')
+            ->countBy(fn (?string $position): string => Position::forContent($position)->value)
+            ->all();
+    }
+
+    /**
+     * A station's name for reports. Once more than one position has its own
+     * content, stations can share a title, so the position's code is added
+     * ("Front Counter · CL"); with a single curriculum the title stays as is.
+     */
+    private function sectionLabel(Section $section): string
+    {
+        $this->multiPositionContent ??= Section::query()->published()->counted()->distinct()->count('position') > 1;
+
+        return $this->multiPositionContent
+            ? "{$section->title} · {$section->position->code()}"
+            : $section->title;
+    }
+
+    /**
      * The global average rating across the scope (mean of scored items only).
      */
     private function averageScore(ReportScope $scope): ?float
@@ -570,7 +621,7 @@ class ReportAnalytics
 
         $items = ChecklistItem::query()
             ->whereIn('id', $worst->pluck('checklist_item_id'))
-            ->with('category:id,section_id,title', 'category.section:id,title')
+            ->with('category:id,section_id,title', 'category.section:id,title,position')
             ->get()
             ->keyBy('id');
 
@@ -584,7 +635,7 @@ class ReportAnalytics
                 'id' => $item->id,
                 'title' => $item->title,
                 'category_title' => $item->category->title,
-                'section_title' => $item->category->section->title,
+                'section_title' => $this->sectionLabel($item->category->section),
                 'average_score' => round((float) $row->average, 1),
                 'evaluations' => (int) $row->total,
             ];

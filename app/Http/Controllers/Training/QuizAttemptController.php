@@ -37,7 +37,14 @@ class QuizAttemptController extends Controller
         // Same row lock ReviseQuiz takes, so a version can't be edited in
         // place while its first link is being created.
         DB::transaction(function () use ($request, $trainee): void {
-            $quiz = Quiz::withCount('questions')->lockForUpdate()->findOrFail($request->integer('quiz_id'));
+            $quiz = Quiz::withCount('questions')->with('section:id,position')->lockForUpdate()->findOrFail($request->integer('quiz_id'));
+
+            // A trainee is only sent the quizzes of their own position's content.
+            if ($quiz->section->position !== $trainee->contentPosition()) {
+                throw ValidationException::withMessages([
+                    'quiz_id' => __('This quiz is not part of this trainee\'s training content.'),
+                ]);
+            }
 
             // Links always go to the live version; older ones are frozen history.
             if ($quiz->isRetired()) {

@@ -17,17 +17,22 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { store, update } from '@/routes/training/sections';
-import type { Section } from '@/types/training';
+import type { ContentPosition, Section } from '@/types/training';
 
 export function SectionFormDialog({
     section,
+    position,
     trigger,
 }: {
     section?: Section;
+    /** The Content Builder a new station is created in (not used when editing). */
+    position?: ContentPosition;
     trigger: ReactNode;
 }) {
     const [open, setOpen] = useState(false);
     const form = useForm({
+        // Fixed when the station is created — editing never changes it.
+        position: section?.position ?? position?.value ?? '',
         title: section?.title ?? '',
         description: section?.description ?? '',
         icon: section?.icon ?? '',
@@ -66,7 +71,9 @@ export function SectionFormDialog({
                         {section ? 'Edit station' : 'New station'}
                     </DialogTitle>
                     <DialogDescription>
-                        Stations are the top level of the training program.
+                        {section
+                            ? 'Stations are the top level of the training program.'
+                            : `Added to ${position?.label ?? 'this position'} — only ${position?.value ?? 'that position'} trainees will see it.`}
                     </DialogDescription>
                 </DialogHeader>
                 <form onSubmit={submit} className="space-y-4">
@@ -82,6 +89,7 @@ export function SectionFormDialog({
                             required
                         />
                         <InputError message={form.errors.title} />
+                        <InputError message={form.errors.position} />
                     </div>
 
                     <div className="grid gap-2">

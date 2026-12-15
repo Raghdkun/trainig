@@ -25,6 +25,13 @@ class EvaluationController extends Controller
 
         abort_if($trainee->isArchived(), 403, 'This trainee is archived and read-only. Restore them to make changes.');
 
+        // A trainee only works through their own position's content.
+        abort_unless(
+            $checklistItem->category->section->position === $trainee->contentPosition(),
+            404,
+            'This item is not part of this trainee\'s training content.',
+        );
+
         $recordEvaluation->handle(
             $trainee,
             $checklistItem,

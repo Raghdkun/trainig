@@ -18,11 +18,12 @@ import { useSortable } from '@/hooks/use-sortable';
 import { reorder } from '@/routes/training/categories';
 import { edit, index, publish, unpublish } from '@/routes/training/sections';
 import type { BreadcrumbItem } from '@/types';
-import type { MoveTarget, Section } from '@/types/training';
+import type { ContentPosition, MoveTarget, Section } from '@/types/training';
 
 export default function BuilderSection() {
-    const { section, moveTargets } = usePage<{
+    const { section, position, moveTargets } = usePage<{
         section: Section;
+        position: ContentPosition;
         moveTargets: MoveTarget[];
     }>().props;
     const categories = section.categories ?? [];
@@ -83,10 +84,10 @@ export default function BuilderSection() {
 
             <div className="flex h-full flex-1 flex-col gap-6 p-4 md:p-6">
                 <Link
-                    href={index().url}
+                    href={index({ query: { position: position.value } }).url}
                     className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
                 >
-                    <ArrowLeft className="size-4" /> Content builder
+                    <ArrowLeft className="size-4" /> {position.label}
                 </Link>
 
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -204,9 +205,15 @@ export default function BuilderSection() {
     );
 }
 
-BuilderSection.layout = (page: { section: Section }) => ({
+BuilderSection.layout = (page: {
+    section: Section;
+    position: ContentPosition;
+}) => ({
     breadcrumbs: [
-        { title: 'Content builder', href: index() },
+        {
+            title: page.position.label,
+            href: index({ query: { position: page.position.value } }),
+        },
         { title: page.section.title, href: edit(page.section.id) },
     ] satisfies BreadcrumbItem[],
 });

@@ -29,6 +29,7 @@ Route::middleware(['auth', 'verified', 'super_admin'])
         Route::get('sections', [SectionController::class, 'index'])->name('sections.index');
         Route::post('sections', [SectionController::class, 'store'])->name('sections.store');
         Route::post('sections/reorder', [SectionController::class, 'reorder'])->name('sections.reorder');
+        Route::post('sections/copy', [SectionController::class, 'copy'])->name('sections.copy');
         Route::get('sections/{section}', [SectionController::class, 'edit'])->name('sections.edit');
         Route::put('sections/{section}', [SectionController::class, 'update'])->name('sections.update');
         Route::delete('sections/{section}', [SectionController::class, 'destroy'])->name('sections.destroy');

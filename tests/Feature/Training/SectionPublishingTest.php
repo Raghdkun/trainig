@@ -22,6 +22,7 @@ class SectionPublishingTest extends TestCase
 
         $this->actingAs($admin)->post(route('training.sections.store'), [
             'title' => 'Fresh Station',
+            'position' => 'Crew Member',
         ])->assertSessionHasNoErrors();
 
         $section = Section::firstWhere('title', 'Fresh Station');

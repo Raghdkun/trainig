@@ -52,9 +52,9 @@ class DashboardController extends Controller
         $trainees = Trainee::visibleTo($user)->inStore($storeId)->active()->onRoster()->with('store:id,name')->orderBy('name')->get();
         $stats = $progress->rosterStats($trainees->pluck('id'));
 
-        // The countable total is global, so read it from the source rather than
-        // inferring it from whichever trainee happens to sort first.
-        $leafTotal = $progress->leafItemIds()->count();
+        // Every trainee works through their own position's curriculum, so the
+        // denominator is the sum of each trainee's own total.
+        $leafTotal = array_sum(array_column($stats, 'total'));
         $completedSum = array_sum(array_column($stats, 'completed'));
         $ratings = array_filter(array_column($stats, 'average_rating'), fn ($value) => $value !== null);
 
@@ -63,8 +63,8 @@ class DashboardController extends Controller
             'filters' => ['store' => $storeId],
             'managerStats' => [
                 'trainees' => $trainees->count(),
-                'completion' => $trainees->count() * $leafTotal > 0
-                    ? (int) round(($completedSum / ($trainees->count() * $leafTotal)) * 100)
+                'completion' => $leafTotal > 0
+                    ? (int) round(($completedSum / $leafTotal) * 100)
                     : 0,
                 'average_rating' => $ratings !== [] ? round(array_sum($ratings) / count($ratings), 1) : null,
             ],

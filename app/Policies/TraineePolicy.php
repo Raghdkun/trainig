@@ -46,6 +46,18 @@ class TraineePolicy
     }
 
     /**
+     * The position decides which training content a trainee follows, so a
+     * store manager picks it once, when assigning the trainee, and can't
+     * change it afterwards. The one exception is a trainee who never got a
+     * position from the fixed list (older data) — they may choose it once.
+     * Super admins may always correct it (handled by Gate::before).
+     */
+    public function changePosition(User $user, Trainee $trainee): bool
+    {
+        return ! $trainee->hasAssignedPosition() && $this->update($user, $trainee);
+    }
+
+    /**
      * Permanently deleting a trainee (and their whole evaluation history) is
      * reserved for super admins (handled by Gate::before). A store manager
      * retires a trainee through an archive request instead.

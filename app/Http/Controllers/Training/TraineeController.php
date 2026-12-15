@@ -208,6 +208,9 @@ class TraineeController extends Controller
             'stores' => $stores,
             'canChooseStore' => $request->user()->isSuperAdmin() || $stores->count() > 1,
             'positionOptions' => $positionOptions,
+            // Chosen once when the trainee was assigned; it decides which
+            // training content they follow, so a manager can't change it.
+            'positionLocked' => ! $request->user()->can('changePosition', $trainee),
         ]);
     }
 
@@ -215,13 +218,23 @@ class TraineeController extends Controller
     {
         $this->authorize('update', $trainee);
 
+        $user = $request->user();
+
         $attributes = [
             'name' => $request->validated('name'),
-            'position' => $request->validated('position'),
             'hired_at' => $request->validated('hired_at'),
         ];
 
-        $user = $request->user();
+        if ($user->can('changePosition', $trainee)) {
+            $attributes['position'] = $request->validated('position');
+        } elseif ($request->filled('position') && $request->input('position') !== $trainee->position) {
+            // Refuse a different position outright rather than dropping it
+            // and reporting success.
+            throw ValidationException::withMessages([
+                'position' => __('The position can\'t be changed after the trainee is added.'),
+            ]);
+        }
+
         $storeId = $request->integer('store_id');
 
         if ($storeId) {

@@ -48,9 +48,17 @@ export type Category = {
 
 export type SectionStatus = 'draft' | 'published';
 
+/** One position's Content Builder, e.g. { value: 'Crew Leader', label: 'Content – Crew Leader', code: 'CL' }. */
+export type ContentPosition = { value: string; label: string; code: string };
+
+/** The position whose content an empty position can start from a copy of. */
+export type CopySource = { value: string; label: string; stations: number };
+
 export type Section = {
     id: number;
     title: string;
+    /** Which position's training content this station belongs to. */
+    position: string;
     description: string | null;
     icon: string | null;
     order: number;

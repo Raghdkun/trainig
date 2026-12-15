@@ -28,6 +28,38 @@ enum Position: string
         return "{$this->code()} – {$this->value}";
     }
 
+    /** "Content – Crew Leader", the name of this position's Content Builder. */
+    public function contentLabel(): string
+    {
+        return "Content – {$this->value}";
+    }
+
+    /**
+     * The position whose training content a stored trainee position follows.
+     * An older free-text position (from before the fixed list) or none at
+     * all falls back to Crew Member, the original curriculum.
+     */
+    public static function forContent(?string $stored): self
+    {
+        return $stored === null ? self::CrewMember : (self::tryFrom($stored) ?? self::CrewMember);
+    }
+
+    /**
+     * Every position has its own Content Builder, including Assistant Manager
+     * even while it's switched off in the trainee picker — so its content can
+     * be prepared ahead of time.
+     *
+     * @return list<array{value: string, label: string, code: string}>
+     */
+    public static function contentOptions(): array
+    {
+        return array_map(fn (self $position): array => [
+            'value' => $position->value,
+            'label' => $position->contentLabel(),
+            'code' => $position->code(),
+        ], self::cases());
+    }
+
     /**
      * Whether this position can be picked for new trainees. Assistant Manager
      * is offered by default; set TRAINING_ASSISTANT_MANAGER_ENABLED=false to
